@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>听力同步播放器</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, 'Segoe UI', sans-serif; background: #1a1a2e; color: #eee; display: flex; justify-content: center; padding: 30px 20px; }
+  .container { max-width: 900px; width: 100%; display: flex; gap: 16px; }
+
+  /* 左侧播放列表 */
+  .sidebar { width: 240px; flex-shrink: 0; }
+  .sidebar h3 { font-size: 14px; color: #888; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .playlist { list-style: none; background: #16213e; border-radius: 10px; overflow: hidden; }
+  .playlist li { padding: 12px 14px; font-size: 14px; cursor: pointer; border-left: 3px solid transparent; transition: all 0.12s; }
+  .playlist li:hover { background: #0f3460; }
+  .playlist li.active { border-left-color: #e94560; background: #0f3460; color: #e94560; font-weight: 500; }
+  .playlist li + li { border-top: 1px solid rgba(255,255,255,0.04); }
+
+  .sidebar-footer { margin-top: 12px; }
+  .sidebar-footer label { display: block; padding: 8px 14px; font-size: 13px; color: #666; cursor: pointer; border-radius: 6px; transition: background 0.12s; }
+  .sidebar-footer label:hover { background: #16213e; }
+
+  /* 右侧主区域 */
+  .main { flex: 1; min-width: 0; }
+  .player { background: #16213e; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  audio { width: 100%; }
+  .info { display: flex; justify-content: space-between; font-size: 13px; color: #888; margin-top: 6px; }
+
+  .transcript { background: #0f3460; border-radius: 12px; padding: 16px; height: 480px; overflow-y: auto; }
+  .sentence { padding: 8px 12px; margin: 3px 0; border-radius: 6px; font-size: 15px; line-height: 1.7; cursor: pointer; transition: background 0.1s; }
+  .sentence:hover { background: rgba(255,255,255,0.05); }
+  .sentence.active { background: #e94560; color: #fff; font-weight: 500; transform: scale(1.01); }
+
+  .transcript::-webkit-scrollbar { width: 6px; }
+  .transcript::-webkit-scrollbar-thumb { background: #e94560; border-radius: 3px; }
+
+  .placeholder { color: #666; text-align: center; padding: 80px 20px; }
+  .placeholder p { margin-top: 8px; font-size: 14px; }
+  .placeholder strong { color: #e94560; }
+
+  @media (max-width: 700px) {
+    .container { flex-direction: column; }
+    .sidebar { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <!-- 左侧：播放列表 -->
+  <div class="sidebar">
+    <h3>播放列表</h3>
+    <ul class="playlist" id="playlist"></ul>
+    <div class="sidebar-footer">
+      <label>📂 加载本地文件
+        <input type="file" id="localAudio" accept=".mp3,.wav,.m4a,.ogg" style="display:none">
+      </label>
+      <label style="border-top:1px solid rgba(255,255,255,0.04)">📄 加载本地文本
+        <input type="file" id="localJson" accept=".json" style="display:none">
+      </label>
+    </div>
+  </div>
+
+  <!-- 右侧：播放器 + 文本 -->
+  <div class="main">
+    <div class="player">
+      <audio id="audio" controls></audio>
+      <div class="info">
+        <span id="currentTime">0:00</span>
+        <span id="fileName">选择一个录音</span>
+        <span id="totalTime">0:00</span>
+      </div>
+    </div>
+
+    <div class="transcript" id="transcript">
+      <div class="placeholder">
+        <p style="font-size:40px;margin-bottom:12px;">🎧</p>
+        <p>从左侧列表选择一个录音开始</p>
+        <p style="font-size:13px;color:#555;margin-top:8px;">或加载本地文件</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="playlist.js"></script>
+<script>
+const audio = document.getElementById('audio');
+const transcript = document.getElementById('transcript');
+const fileName = document.getElementById('fileName');
+
+let currentSentences = [];
+
+// ─── 渲染播放列表 ───
+function renderPlaylist() {
+  const ul = document.getElementById('playlist');
+  ul.innerHTML = '';
+  PLAYLIST.forEach((item, i) => {
+    const li = document.createElement('li');
+    li.textContent = item.title;
+    const text = item.audio.replace(/\.mp3$/i, '');
+    li.title = text;
+    li.dataset.index = i;
+    li.addEventListener('click', () => loadPlaylistItem(i));
+    ul.appendChild(li);
+  });
+}
+
+function loadPlaylistItem(index) {
+  const item = PLAYLIST[index];
+  if (!item) return;
+
+  // 高亮列表项
+  document.querySelectorAll('.playlist li').forEach((li, i) => {
+    li.classList.toggle('active', i === index);
+  });
+
+  // 加载音频
+  audio.src = 'audio/' + item.audio;
+  fileName.textContent = item.title;
+
+  // 渲染文本
+  renderSentences(item.sentences);
+}
+
+renderPlaylist();
+
+// ─── 加载本地文件 ───
+document.getElementById('localAudio').addEventListener('change', function() {
+  const f = this.files[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  audio.src = url;
+  fileName.textContent = f.name;
+  // 清除选中高亮
+  document.querySelectorAll('.playlist li').forEach(li => li.classList.remove('active'));
+  this.value = '';
+});
+
+document.getElementById('localJson').addEventListener('change', function() {
+  const f = this.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      renderSentences(data.sentences || (Array.isArray(data) ? data : []));
+    } catch (e) {
+      transcript.innerHTML = `<div class="placeholder"><p style="color:#e94560">JSON 解析失败: ${e.message}</p></div>`;
+    }
+  };
+  reader.readAsText(f);
+  this.value = '';
+});
+
+// ─── 渲染文本 ───
+function renderSentences(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    transcript.innerHTML = `<div class="placeholder"><p style="color:#e94560">文本数据为空</p></div>`;
+    return;
+  }
+
+  currentSentences = raw.filter(s => {
+    const t = (s.text || '').trim();
+    if (t.length < 3) return false;
+    if (/^(Question|Section|News report|Conversation|Passage) \d+/.test(t)) return false;
+    if (/^This is the end/.test(t)) return false;
+    if (t === 'Directions.' || t === 'Directions') return false;
+    return true;
+  });
+
+  transcript.innerHTML = '';
+  currentSentences.forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'sentence';
+    div.dataset.start = s.start;
+    div.dataset.end = s.end;
+    div.textContent = s.text;
+    div.addEventListener('click', () => {
+      audio.currentTime = s.start;
+      audio.play();
+    });
+    transcript.appendChild(div);
+  });
+}
+
+// ─── 同步高亮 ───
+audio.addEventListener('timeupdate', () => {
+  const t = audio.currentTime;
+  const all = transcript.querySelectorAll('.sentence');
+  let active = null;
+
+  for (const el of all) {
+    if (t >= parseFloat(el.dataset.start) && t < parseFloat(el.dataset.end)) {
+      active = el;
+      break;
+    }
+  }
+
+  all.forEach(el => el.classList.remove('active'));
+  if (active) {
+    active.classList.add('active');
+    active.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  document.getElementById('currentTime').textContent = formatTime(t);
+});
+
+audio.addEventListener('loadedmetadata', () => {
+  document.getElementById('totalTime').textContent = formatTime(audio.duration);
+});
+
+function formatTime(s) {
+  if (isNaN(s) || s < 0) return '0:00';
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return `${m}:${sec.toString().padStart(2, '0')}`;
+}
+</script>
+</body>
+</html>

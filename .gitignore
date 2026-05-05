@@ -1,0 +1,28 @@
+# Audio files (large binaries - 932MB total)
+audio/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Environment
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+
+# Node
+node_modules/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Claude
+.claude/
