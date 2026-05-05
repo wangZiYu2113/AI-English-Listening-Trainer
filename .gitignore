@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Environment
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+
+# Project data
+downloads/
+transcripts/
+logs/
+
+# Claude Code
+.claude/
+
+# OS
+Thumbs.db
+.DS_Store
